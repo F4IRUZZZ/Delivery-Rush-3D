@@ -1,0 +1,854 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery Rush 3D</title>
+<style>
+  /* Satu tampilan cerah (langit kota siang hari), sengaja tanpa tema gelap. */
+  :root { --ink:#1f2a37; --paper:#fffdf7; --sky:#a9dcf2; --accent:#e8893a; color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--sky); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { display: block; }
+  .panel { position: fixed; background: var(--paper); border: 2px solid var(--ink); border-radius: 12px;
+    padding: 10px 14px; box-shadow: 0 3px 0 rgba(31,42,55,.25); }
+  #brand { top: 16px; left: 16px; font-weight: 800; }
+  #brand small { display: block; font-weight: 500; font-size: 13px; }
+  #speed { right: 16px; bottom: 16px; min-width: 130px; text-align: right; font-size: 14px; }
+  #speed b { font-size: 34px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+  #keys { left: 16px; bottom: 16px; font-size: 14px; line-height: 1.7; }
+  kbd { border: 1px solid var(--ink); border-bottom-width: 3px; border-radius: 5px; padding: 0 6px; font: 700 12px system-ui; }
+  #fps { top: 16px; right: 16px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; }
+  #overlay[hidden] { display: none; }
+  #overlay > div { background: var(--paper); border: 2px solid var(--ink); border-radius: 14px; padding: 22px 26px; max-width: 520px; }
+  #overlay h1 { font-size: 19px; margin: 0 0 8px; }
+  #overlay p { margin: 0; line-height: 1.6; white-space: pre-line; }
+  #target { top: 16px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 210px; }
+  #target small { display: block; font-size: 12px; }
+  #targetName { font-weight: 800; }
+  #distance { font-variant-numeric: tabular-nums; }
+  #arrow { position: fixed; width: 60px; height: 60px; margin: -30px 0 0 -30px; pointer-events: none; }
+  #timer { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #timer.low { color: #b3261e; }
+  #prompt { left: 50%; bottom: 108px; transform: translateX(-50%); font-weight: 700; white-space: nowrap; }
+  #prompt[hidden] { display: none; }
+  #overlay.scrim { background: rgba(31,42,55,.35); }
+  #actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  #actions:empty { display: none; }
+  button { font: 700 15px system-ui, sans-serif; border: 2px solid var(--ink); border-radius: 10px; padding: 9px 18px; background: var(--paper); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); }
+  button:focus-visible { outline: 3px solid #3567b5; outline-offset: 2px; }
+  body.menu :is(#brand, #fps, #keys, #speed, #target, #arrow, #prompt, #toast) { display: none; }
+  #overlay.home { place-items: center start; padding-left: max(24px, 6vw); }
+  #overlay.home > div { width: 360px; max-width: 100%; }
+  #overlay.home h1 { font-size: 40px; line-height: 1.05; font-weight: 900; }
+  #overlay.home #actions { flex-direction: column; }
+  #overlay > div { max-height: 100%; overflow: auto; }
+  #overlay.board > div { max-width: 1140px; width: 100%; }
+  #cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+  #cards:empty { display: none; }
+  .mission { border: 2px solid var(--ink); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .mission.locked { border-style: dashed; background: #ebe8df; }
+  .mission h2 { font-size: 16px; margin: 0; }
+  .mission p { font-size: 13px; }
+  .mission button { margin-top: auto; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+  #fps[hidden] { display: none; }
+  #overlay > div { animation: pop .18s ease-out; }
+  @keyframes pop { from { transform: translateY(12px) scale(.97); } }
+  @media (prefers-reduced-motion: reduce) { #overlay > div { animation: none; } }
+  #toast { position: fixed; left: 50%; top: 140px; transform: translateX(-50%); background: var(--ink); color: var(--paper); border-radius: 10px; padding: 9px 16px; font-weight: 700; white-space: nowrap; }
+  #arrow[hidden], #toast[hidden] { display: none; }
+  @media (max-width: 700px) { #target { top: 80px; } #toast { top: 200px; } #prompt { bottom: 200px; } }
+  @media (max-width: 700px) { #keys { bottom: 100px; } }
+</style>
+</head>
+<body>
+<div id="brand" class="panel">DELIVERY RUSH 3D<small id="brandSub">Sunny Town</small></div>
+<div id="fps" class="panel" hidden>-- FPS</div>
+<div id="keys" class="panel">
+  <kbd>W</kbd> / <kbd>↑</kbd> gas &nbsp; <kbd>S</kbd> / <kbd>↓</kbd> rem, mundur<br>
+  <kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; <kbd>R</kbd> ke posisi aman &nbsp; <kbd>E</kbd> ambil / serahkan &nbsp; <kbd>Esc</kbd> pause &nbsp; <kbd>F</kbd> FPS
+</div>
+<div id="target" class="panel"><div id="timer">--</div><span id="targetName">-</span> · <span id="distance">0 m</span><small>Paket: <b id="parcel">Belum diambil</b></small></div>
+<div id="prompt" class="panel" role="status" hidden></div>
+<svg id="arrow" viewBox="0 0 44 44" aria-label="Arah tujuan" hidden><path d="M40 22 8 6l8 16-8 16z" fill="#e8893a" stroke="#1f2a37" stroke-width="3" stroke-linejoin="round"/></svg>
+<div id="toast" role="status" hidden></div>
+<div id="speed" class="panel"><b id="speedValue">0</b>km/j</div>
+<div id="overlay" role="status"><div><h1 id="overlayTitle">Memuat…</h1><p id="overlayText">Menyiapkan Sunny Town.</p><div id="cards"></div><div id="actions"></div></div></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+
+function showError(title, message) {
+  $('overlayTitle').textContent = title;
+  $('overlayText').textContent = message;
+  $('overlay').hidden = false;
+}
+
+/* ---------- 1. Muat & validasi data ---------- */
+async function loadData() {
+  let response;
+  try {
+    response = await fetch('game-data.json', { cache: 'no-store' });
+  } catch {
+    throw new Error('game-data.json tidak bisa diambil.\nJalankan lewat server lokal, misalnya: python -m http.server 8000\nlalu buka http://localhost:8000');
+  }
+  if (!response.ok) throw new Error(`game-data.json tidak ditemukan (HTTP ${response.status}). Letakkan di folder yang sama dengan index.html.`);
+  let data;
+  try { data = await response.json(); }
+  catch (e) { throw new Error('game-data.json bukan JSON yang valid.\n' + e.message); }
+  validate(data);
+  return data;
+}
+
+function validate(d) {
+  const problems = [];
+  const num = (v, path, { positive = false } = {}) => {
+    if (!Number.isFinite(v) || (positive && v <= 0)) problems.push(`${path} harus angka${positive ? ' lebih besar dari 0' : ''}`);
+  };
+  num(d?.settings?.maxPixelRatio, 'settings.maxPixelRatio', { positive: true });
+  for (const k of ['maxSpeed', 'reverseSpeed', 'acceleration', 'brakePower', 'steeringSpeed'])
+    num(d?.vehicle?.[k], `vehicle.${k}`, { positive: true });
+  const w = d?.world;
+  num(w?.size?.width, 'world.size.width', { positive: true });
+  num(w?.size?.depth, 'world.size.depth', { positive: true });
+  num(w?.spawn?.x, 'world.spawn.x');
+  num(w?.spawn?.z, 'world.spawn.z');
+  for (const k of ['x', 'z']) num(w?.depot?.[k], `world.depot.${k}`);
+  for (const k of ['width', 'depth', 'height']) num(w?.depot?.[k], `world.depot.${k}`, { positive: true });
+  if (!Array.isArray(w?.roadSegments) || w.roadSegments.length === 0) problems.push('world.roadSegments harus berisi minimal satu jalan');
+  else w.roadSegments.forEach((r, i) => {
+    for (const k of ['x', 'z']) num(r?.[k], `world.roadSegments[${i}].${k}`);
+    for (const k of ['width', 'depth']) num(r?.[k], `world.roadSegments[${i}].${k}`, { positive: true });
+  });
+  if (!Array.isArray(w?.buildings)) problems.push('world.buildings harus berupa daftar');
+  else w.buildings.forEach((b, i) => {
+    for (const k of ['x', 'z']) num(b?.[k], `world.buildings[${i}].${k}`);
+    for (const k of ['width', 'depth', 'height']) num(b?.[k], `world.buildings[${i}].${k}`, { positive: true });
+  });
+  if (!Array.isArray(w?.obstacles)) problems.push('world.obstacles harus berupa daftar');
+  else w.obstacles.forEach((o, i) => {
+    for (const k of ['x', 'z']) num(o?.[k], `world.obstacles[${i}].${k}`);
+    num(o?.radius, `world.obstacles[${i}].radius`, { positive: true });
+    if (!['tree', 'cone', 'pot'].includes(o?.type)) problems.push(`world.obstacles[${i}].type harus tree, cone, atau pot`);
+  });
+  if (!Array.isArray(w?.deliveryPoints) || w.deliveryPoints.length === 0) problems.push('world.deliveryPoints harus berisi minimal satu titik');
+  else w.deliveryPoints.forEach((p, i) => {
+    for (const k of ['x', 'z']) num(p?.[k], `world.deliveryPoints[${i}].${k}`);
+    num(p?.zoneRadius, `world.deliveryPoints[${i}].zoneRadius`, { positive: true });
+    if (!p?.id || !p?.name) problems.push(`world.deliveryPoints[${i}] harus punya id dan name`);
+    if (!w.buildings?.some(b => b.id === p?.buildingId)) problems.push(`world.deliveryPoints[${i}].buildingId tidak cocok dengan bangunan mana pun`);
+  });
+  if (!problems.length) {
+    const half = { x: w.size.width / 2, z: w.size.depth / 2 };
+    for (const p of w.deliveryPoints)
+      if (Math.abs(p.x) > half.x || Math.abs(p.z) > half.z || clearance(w, p.x, p.z) < 1.2)
+        problems.push(`titik antar "${p.id}" tidak bisa dicapai (di dalam/menempel benda, atau di luar peta)`);
+  }
+  num(d?.settings?.interactionDistance, 'settings.interactionDistance', { positive: true });
+  num(d?.settings?.deliveryMaxSpeed, 'settings.deliveryMaxSpeed', { positive: true });
+  num(w?.depot?.pickup?.x, 'world.depot.pickup.x');
+  num(w?.depot?.pickup?.z, 'world.depot.pickup.z');
+  if (!Array.isArray(d?.missions) || d.missions.length === 0) problems.push('missions harus berisi minimal satu misi');
+  else d.missions.forEach((m, i) => {
+    const at = `missions[${i}]`;
+    if (!m?.id || !m?.title) problems.push(`${at} harus punya id dan title`);
+    if (!w?.deliveryPoints?.some(p => p.id === m?.destinationId)) problems.push(`${at}.destinationId "${m?.destinationId}" tidak ada di deliveryPoints`);
+    num(m?.order, `${at}.order`);
+    num(m?.timeLimitSeconds, `${at}.timeLimitSeconds`, { positive: true });
+    num(m?.parTimeSeconds, `${at}.parTimeSeconds`, { positive: true });
+    for (const k of ['oneStar', 'twoStars', 'threeStars']) num(m?.rewards?.[k], `${at}.rewards.${k}`);
+    if (m?.parTimeSeconds * 1.3 > m?.timeLimitSeconds) problems.push(`${at}: 1.3 × parTimeSeconds tidak boleh melebihi timeLimitSeconds`);
+    if (m?.unlockedBy != null && !d.missions.some(x => x.id === m.unlockedBy)) problems.push(`${at}.unlockedBy tidak cocok dengan misi mana pun`);
+  });
+  if (!problems.length && clearance(w, w.depot.pickup.x, w.depot.pickup.z) < 1.2) problems.push('world.depot.pickup tidak bisa dicapai');
+  if (!problems.length && clearance(w, w.spawn.x, w.spawn.z) < 1.2) problems.push('world.spawn menempel atau berada di dalam bangunan/rintangan');
+  if (!problems.length && (Math.abs(w.spawn.x) > w.size.width / 2 || Math.abs(w.spawn.z) > w.size.depth / 2))
+    problems.push('world.spawn berada di luar peta');
+  if (problems.length) throw new Error('Data game tidak valid:\n• ' + problems.join('\n• '));
+}
+
+/* ---------- Geometri tabrakan ---------- */
+const solids = (world) => [world.depot, ...world.buildings];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Jarak dari satu titik ke bangunan atau rintangan terdekat.
+function clearance(world, x, z) {
+  let best = Infinity;
+  for (const b of solids(world))
+    best = Math.min(best, Math.hypot(Math.max(Math.abs(x - b.x) - b.width / 2, 0), Math.max(Math.abs(z - b.z) - b.depth / 2, 0)));
+  for (const o of world.obstacles) best = Math.min(best, Math.hypot(x - o.x, z - o.z) - o.radius);
+  return best;
+}
+
+// Scooter diwakili tiga lingkaran (depan, tengah, belakang). Mengembalikan arah dorong keluar, atau null.
+const BODY_RADIUS = 0.5, BODY_OFFSETS = [0.6, 0, -0.6];
+function resolveCollisions(s, world) {
+  let normal = null;
+  const push = (nx, nz, amount) => { s.x += nx * amount; s.z += nz * amount; normal = { x: nx, z: nz }; };
+  const limX = world.size.width / 2, limZ = world.size.depth / 2;
+  for (let pass = 0; pass < 6; pass++) {
+    for (const offset of BODY_OFFSETS) {
+      const point = () => [s.x + Math.sin(s.heading) * offset, s.z + Math.cos(s.heading) * offset];
+      for (const b of solids(world)) {
+        const [px, pz] = point(), hw = b.width / 2, hd = b.depth / 2;
+        const dx = px - clamp(px, b.x - hw, b.x + hw), dz = pz - clamp(pz, b.z - hd, b.z + hd);
+        const dist = Math.hypot(dx, dz);
+        if (dist >= BODY_RADIUS) continue;
+        if (dist > 1e-6) push(dx / dist, dz / dist, BODY_RADIUS - dist);
+        else { // titik sudah di dalam kotak: keluar lewat sisi terdekat
+          const ox = hw - Math.abs(px - b.x), oz = hd - Math.abs(pz - b.z);
+          if (ox < oz) push(Math.sign(px - b.x) || 1, 0, ox + BODY_RADIUS);
+          else push(0, Math.sign(pz - b.z) || 1, oz + BODY_RADIUS);
+        }
+      }
+      for (const o of world.obstacles) {
+        const [px, pz] = point(), dx = px - o.x, dz = pz - o.z, dist = Math.hypot(dx, dz), min = o.radius + BODY_RADIUS;
+        if (dist < min && dist > 1e-6) push(dx / dist, dz / dist, min - dist);
+      }
+      // pagar batas peta
+      let [px, pz] = point();
+      if (Math.abs(px) > limX - BODY_RADIUS) push(-Math.sign(px), 0, Math.abs(px) - (limX - BODY_RADIUS));
+      [px, pz] = point();
+      if (Math.abs(pz) > limZ - BODY_RADIUS) push(0, -Math.sign(pz), Math.abs(pz) - (limZ - BODY_RADIUS));
+    }
+  }
+  return normal;
+}
+
+/* ---------- 2. Dunia ---------- */
+function createWorld(THREE, scene, world) {
+  const mats = new Map();
+  const mat = (color) => mats.get(color) || mats.set(color, new THREE.MeshLambertMaterial({ color })).get(color);
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  // Kotak statis dikumpulkan per warna, lalu digambar sekaligus agar draw call sedikit.
+  const boxes = new Map();
+  const box = (w, h, d, color, x, y, z) => {
+    const m = new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z);
+    if (!boxes.has(color)) boxes.set(color, []);
+    boxes.get(color).push(m);
+  };
+  const flat = (w, d, color, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(color));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); scene.add(m); return m;
+  };
+  const { width, depth } = world.size;
+  flat(width + 80, depth + 80, '#8fcf6b', 0, 0, 0);
+
+  const inRoad = (x, z, pad = 0, skip) => world.roadSegments.some(r =>
+    r !== skip && Math.abs(x - r.x) < r.width / 2 + pad && Math.abs(z - r.z) < r.depth / 2 + pad);
+
+  // Trotoar, aspal (tinggi sedikit berbeda agar tidak berkedip), lalu marka tengah.
+  world.roadSegments.forEach(r => flat(r.width + 3, r.depth + 3, '#d9d2c3', r.x, 0.02, r.z));
+  world.roadSegments.forEach((r, i) => flat(r.width, r.depth, '#4a5260', r.x, 0.04 + i * 0.002, r.z));
+  world.roadSegments.forEach(r => {
+    const alongX = r.width > r.depth, length = alongX ? r.width : r.depth;
+    for (let t = -length / 2 + 2; t < length / 2 - 1; t += 5) {
+      const x = r.x + (alongX ? t : 0), z = r.z + (alongX ? 0 : t);
+      if (!inRoad(x, z, 1, r)) flat(alongX ? 2.2 : 0.25, alongX ? 0.25 : 2.2, '#fff4c2', x, 0.07, z);
+    }
+  });
+
+  const signBoard = (text, boardWidth, x, y, z, angle) => {
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 128;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#1f2a37'; c.fillRect(0, 0, 512, 128);
+    c.fillStyle = '#fffdf7'; c.fillRect(8, 8, 496, 112);
+    c.fillStyle = '#1f2a37'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 64px system-ui, sans-serif'; c.fillText(text, 256, 68, 470);
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(boardWidth, boardWidth / 4), new THREE.MeshBasicMaterial({ map: texture }));
+    m.position.set(x, y, z); m.rotation.y = angle; scene.add(m);
+  };
+  // Sisi bangunan yang menghadap titik antar (atau jalan utama).
+  const facing = (b, tx, tz) => Math.abs(tx - b.x) / b.width > Math.abs(tz - b.z) / b.depth
+    ? { x: Math.sign(tx - b.x), z: 0 } : { x: 0, z: Math.sign(tz - b.z) };
+  for (const b of world.buildings) {
+    const point = world.deliveryPoints.find(q => q.buildingId === b.id);
+    if (!point && !b.name) continue;
+    const f = facing(b, point ? point.x : 0, point ? point.z : b.z);
+    const fx = b.x + f.x * (b.width / 2 + 0.12), fz = b.z + f.z * (b.depth / 2 + 0.12);
+    signBoard(b.name, 7, fx, Math.max(3.4, b.height - 1.1), fz, Math.atan2(f.x, f.z));
+    box(f.x ? 0.2 : 1.8, 2.4, f.z ? 0.2 : 1.8, '#3b2a1f', fx - f.x * 0.05, 1.2, fz - f.z * 0.05);
+    if (point) { // jalan setapak dari zona antar ke pintu
+      const w = f.x ? Math.abs(point.x - fx) : 3, d = f.z ? Math.abs(point.z - fz) : 3;
+      flat(w, d, '#e8dcc0', (point.x + fx) / 2, 0.035, (point.z + fz) / 2);
+    }
+  }
+
+  // Depot
+  const p = world.depot;
+  box(p.width, p.height, p.depth, p.color || '#e8893a', p.x, p.height / 2, p.z);
+  box(p.width + 1, 0.6, p.depth + 1, '#8a4b22', p.x, p.height + 0.3, p.z);
+  box(0.15, 2.8, 3, '#3b2a1f', p.x + p.width / 2 + 0.05, 1.4, p.z);
+  const sign = document.createElement('canvas'); sign.width = 512; sign.height = 128;
+  const g = sign.getContext('2d');
+  g.fillStyle = '#fffdf7'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#1f2a37'; g.font = '800 72px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('DEPOT', 256, 68);
+  const tex = new THREE.CanvasTexture(sign); tex.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.25), new THREE.MeshBasicMaterial({ map: tex }));
+  board.rotation.y = Math.PI / 2; board.position.set(p.x + p.width / 2 + 0.15, 3.8, p.z); scene.add(board);
+
+  // Bangunan: badan, atap, dan jendela di keempat sisi.
+  for (const h of world.buildings) {
+    box(h.width, h.height, h.depth, h.color || '#d8d0c0', h.x, h.height / 2, h.z);
+    box(h.width + 0.8, 0.6, h.depth + 0.8, h.roofColor || '#7a6a58', h.x, h.height + 0.3, h.z);
+    for (let y = 1.8; y < h.height - 0.8; y += 2.4) {
+      for (let x = -h.width / 2 + 2; x <= h.width / 2 - 1.5; x += 3) box(1.3, 1.1, h.depth + 0.1, '#33506b', h.x + x, y, h.z);
+      for (let z = -h.depth / 2 + 2; z <= h.depth / 2 - 1.5; z += 3) box(h.width + 0.1, 1.1, 1.3, '#33506b', h.x, y, h.z + z);
+    }
+  }
+
+  // Rintangan: posisinya sama persis dengan yang dipakai untuk tabrakan.
+  const instanced = (type, geometry, color, y) => {
+    const list = world.obstacles.filter(o => o.type === type);
+    const mesh = new THREE.InstancedMesh(geometry, mat(color), list.length);
+    const dummy = new THREE.Object3D();
+    list.forEach((o, i) => { dummy.position.set(o.x, y, o.z); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+    scene.add(mesh);
+  };
+  instanced('tree', new THREE.CylinderGeometry(0.45, 0.6, 1.6, 7), '#8a5a35', 0.8);
+  instanced('tree', new THREE.ConeGeometry(1.4, 2.8, 7), '#3f9a52', 2.9);
+  instanced('cone', new THREE.ConeGeometry(0.42, 1.1, 10), '#f26a21', 0.55);
+  instanced('cone', new THREE.CylinderGeometry(0.21, 0.25, 0.18, 10), '#ffffff', 0.55);
+  instanced('pot', new THREE.CylinderGeometry(0.6, 0.45, 0.8, 10), '#b5623c', 0.4);
+  instanced('pot', new THREE.SphereGeometry(0.55, 8, 6), '#4fa85a', 1.1);
+
+  // Pagar batas peta
+  for (const s of [-1, 1]) {
+    box(width + 1, 1.2, 0.5, '#f4efe2', 0, 0.6, s * (depth / 2 + 0.25));
+    box(0.5, 1.2, depth + 1, '#f4efe2', s * (width / 2 + 0.25), 0.6, 0);
+  }
+
+  // Zebra cross di kedua sisi setiap persimpangan jalan utama.
+  const main = world.roadSegments.reduce((a, b) => b.depth > a.depth ? b : a);
+  for (const r of world.roadSegments) {
+    if (r.width <= r.depth || Math.abs(r.x - main.x) > (r.width + main.width) / 2) continue;
+    for (const side of [-1, 1])
+      for (let x = -main.width / 2 + 1; x <= main.width / 2 - 1; x += 1.6)
+        box(0.8, 0.02, 2.2, '#f1efe6', main.x + x, 0.07, r.z + side * (r.depth / 2 + 1.8));
+  }
+
+  // Awan di kejauhan (di atas jarak pandang kamera, tidak bisa disentuh).
+  const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), 24);
+  const puff = new THREE.Object3D();
+  for (let i = 0; i < 24; i++) {
+    const group = Math.floor(i / 3), angle = group * Math.PI / 4 + 0.3, part = i % 3 - 1;
+    puff.position.set(Math.cos(angle) * 130 + part * 6, 30 + (group % 3) * 7 + (part ? 0 : 2), Math.sin(angle) * 130);
+    puff.scale.set(part ? 6 : 8, part ? 3 : 4.5, 5); puff.updateMatrix(); clouds.setMatrixAt(i, puff.matrix);
+  }
+  scene.add(clouds);
+
+  for (const [color, matrices] of boxes) {
+    const mesh = new THREE.InstancedMesh(boxGeo, mat(color), matrices.length);
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+    scene.add(mesh);
+  }
+}
+
+/* ---------- 3. Scooter (hadap +Z) ---------- */
+function createScooter(THREE, scene) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body); scene.add(root);
+  const mesh = (geo, color, x, y, z, parent = body) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+    m.position.set(x, y, z); parent.add(m); return m;
+  };
+  const box = (w, h, d, c, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), c, x, y, z);
+  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 14); wheelGeo.rotateZ(Math.PI / 2);
+  const wheels = [0.72, -0.68].map(z => {
+    const w = mesh(wheelGeo, '#20242b', 0, 0.34, z);
+    mesh(new THREE.BoxGeometry(0.24, 0.42, 0.1), '#c9ced6', 0, 0, 0, w); // velg, agar putaran terlihat
+    return w;
+  });
+  box(0.55, 0.2, 1.1, '#d63d3d', 0, 0.5, 0);                 // dek
+  box(0.6, 0.5, 0.8, '#d63d3d', 0, 0.75, -0.55);             // badan belakang
+  box(0.45, 0.14, 0.7, '#2b2f36', 0, 1.07, -0.35);           // jok
+  box(0.5, 0.85, 0.2, '#d63d3d', 0, 0.95, 0.62);             // tameng depan
+  box(0.95, 0.1, 0.1, '#2b2f36', 0, 1.48, 0.6);              // setang
+  box(0.22, 0.18, 0.08, '#fff2a8', 0, 1.2, 0.76);            // lampu
+  box(0.55, 0.65, 0.36, '#3567b5', 0, 1.55, -0.2);           // badan pengendara
+  mesh(new THREE.SphereGeometry(0.27, 14, 10), '#f2c200', 0, 2.1, -0.15); // helm
+  box(0.34, 0.12, 0.08, '#2b2f36', 0, 2.1, 0.1);             // kaca helm
+  const parcel = box(0.7, 0.55, 0.55, '#b98552', 0, 1.42, -0.85); // kotak paket
+  const shadow = mesh(new THREE.CircleGeometry(1, 20), '#000000', 0, 0.09, 0, root);
+  shadow.material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
+  shadow.rotation.x = -Math.PI / 2; shadow.scale.set(0.65, 1.3, 1);
+  return { root, body, wheels, parcel };
+}
+
+/* ---------- Penyimpanan progres ---------- */
+const SAVE_KEY = 'deliveryRushSaveV1';
+const freshSave = () => ({ version: 1, stars: {}, coins: 0, audio: true });
+// Hanya nilai yang valid yang diambil; data rusak atau versi lain menjadi save baru.
+function loadSave(missions) {
+  const save = freshSave();
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (raw?.version !== 1) return save;
+    for (const m of missions) {
+      const stars = raw.stars?.[m.id];
+      if (Number.isInteger(stars) && stars >= 1 && stars <= 3) save.stars[m.id] = stars;
+    }
+    if (Number.isFinite(raw.coins) && raw.coins >= 0) save.coins = Math.floor(raw.coins);
+    if (typeof raw.audio === 'boolean') save.audio = raw.audio;
+  } catch { /* localStorage tidak tersedia atau isinya bukan JSON */ }
+  return save;
+}
+function writeSave(save) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); return true; }
+  catch { return false; }
+}
+
+/* ---------- Efek suara (dibuat langsung dengan Web Audio, tanpa berkas) ---------- */
+function createAudio(isEnabled) {
+  let ctx, master, engine, engineGain, noise;
+  // Browser hanya mengizinkan suara setelah pemain menekan tombol atau mengklik.
+  function unlock() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    if (!ctx) {
+      ctx = new Context();
+      master = ctx.createGain(); master.connect(ctx.destination);
+      master.gain.value = isEnabled() ? 1 : 0;
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+      engine = ctx.createOscillator(); engine.type = 'sawtooth'; engine.frequency.value = 55;
+      engineGain = ctx.createGain(); engineGain.gain.value = 0;
+      engine.connect(filter).connect(engineGain).connect(master); engine.start();
+      noise = ctx.createBuffer(1, ctx.sampleRate * 0.25, ctx.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 2;
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
+  function tones(list, type = 'triangle') {
+    if (!ctx || !isEnabled()) return;
+    for (const [frequency, delay, length] of list) {
+      const start = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = type; osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.18, start); gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+      osc.connect(gain).connect(master); osc.start(start); osc.stop(start + length);
+    }
+  }
+  return {
+    unlock,
+    refresh() { if (ctx) master.gain.setValueAtTime(isEnabled() ? 1 : 0, ctx.currentTime); },
+    engine(running, ratio) {
+      if (!ctx) return;
+      engine.frequency.setTargetAtTime(55 + ratio * 95, ctx.currentTime, 0.08);
+      engineGain.gain.setTargetAtTime(running ? 0.05 + ratio * 0.07 : 0, ctx.currentTime, 0.05);
+    },
+    pickup: () => tones([[523, 0, 0.12], [784, 0.09, 0.18]]),
+    success: () => tones([[523, 0, 0.15], [659, 0.11, 0.15], [784, 0.22, 0.15], [1047, 0.33, 0.4]]),
+    fail: () => tones([[330, 0, 0.22], [247, 0.18, 0.22], [185, 0.36, 0.5]], 'square'),
+    crash(strength) {
+      if (!ctx || !isEnabled()) return;
+      const source = ctx.createBufferSource(), gain = ctx.createGain(), filter = ctx.createBiquadFilter();
+      source.buffer = noise; filter.type = 'lowpass'; filter.frequency.value = 900; gain.gain.value = 0.25 + strength * 0.35;
+      source.connect(filter).connect(gain).connect(master); source.start();
+    },
+    state: () => ctx?.state ?? 'none'
+  };
+}
+
+/* ---------- Penanda tujuan ---------- */
+function createMarker(THREE, scene) {
+  const group = new THREE.Group(); scene.add(group);
+  const solid = (opacity) => new THREE.MeshBasicMaterial({ color: '#ff5a1f', transparent: true, opacity, depthWrite: false, fog: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), solid(0.95));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.11;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 14, 8, 1, true), solid(0.35));
+  beam.position.y = 10;
+  const pin = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.8, 4), solid(1));
+  pin.rotation.x = Math.PI; pin.material.depthTest = false; pin.renderOrder = 10; // tetap terlihat di balik gedung
+  group.add(ring, beam, pin);
+  return {
+    place(point) { group.position.set(point.x, 0, point.z); ring.scale.setScalar(point.zoneRadius); },
+    show(visible) { group.visible = visible; },
+    animate(time, distance) {
+      pin.position.y = (distance < 25 ? 5 : 7.5) + Math.sin(time / 260) * 0.4; // turun saat dekat agar tidak tertutup HUD pin.rotation.y = time / 700;
+      pin.scale.setScalar(clamp(distance / 30, 0.8, 1.8));
+      beam.visible = distance > 6;
+      pin.visible = distance > 4; // di dalam zona, penanda disembunyikan agar tidak menutupi layar
+    }
+  };
+}
+
+/* ---------- 4. Input ---------- */
+const BINDINGS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+const pressed = new Set(); // menyimpan kode tombol, agar dua tombol untuk aksi sama tidak saling membatalkan
+const held = (action) => [...pressed].some(code => BINDINGS[code] === action);
+
+/* ---------- 5. Fisika arcade ---------- */
+const approach = (v, target, step) => v < target ? Math.min(v + step, target) : Math.max(v - step, target);
+
+function updateVehicle(s, cfg, world, dt) {
+  const up = held('up'), down = held('down');
+  if (up && !down) s.speed = s.speed < 0 ? approach(s.speed, 0, cfg.brakePower * dt) : approach(s.speed, cfg.maxSpeed, cfg.acceleration * dt);
+  else if (down && !up) s.speed = s.speed > 0.1 ? approach(s.speed, 0, cfg.brakePower * dt) : approach(s.speed, -cfg.reverseSpeed, cfg.acceleration * dt);
+  else s.speed = approach(s.speed, 0, (up && down ? cfg.brakePower : 3.5) * dt);
+
+  const steer = (held('left') ? 1 : 0) - (held('right') ? 1 : 0);
+  // Belokan menguat sampai kecepatan 4, lalu sedikit diredam di kecepatan tinggi agar tidak liar.
+  const grip = Math.min(Math.abs(s.speed) / 4, 1) * (1 - 0.3 * Math.max(0, Math.abs(s.speed) - 6) / Math.max(1, cfg.maxSpeed - 6));
+  s.heading += steer * cfg.steeringSpeed * grip * Math.sign(s.speed) * dt;
+  s.steer = steer;
+
+  s.x += Math.sin(s.heading) * s.speed * dt;
+  s.z += Math.cos(s.heading) * s.speed * dt;
+  const normal = resolveCollisions(s, world);
+  if (normal) {
+    // impact 1 = tabrak frontal (nyaris berhenti), mendekati 0 = serempet (tetap meluncur).
+    const dir = Math.sign(s.speed);
+    const impact = Math.max(0, -(Math.sin(s.heading) * normal.x + Math.cos(s.heading) * normal.z) * dir);
+    if (impact > 0.05) {
+      if (impact > 0.5 && Math.abs(s.speed) > 3) s.bump = impact;
+      s.speed = dir * Math.min(Math.abs(s.speed), cfg.maxSpeed * Math.max(0, 1 - 1.1 * impact));
+    }
+  }
+}
+
+// Posisi aman: di atas jalan dan berjarak cukup dari bangunan/rintangan.
+function isSafe(s, world) {
+  const onRoad = world.roadSegments.some(r => Math.abs(s.x - r.x) < r.width / 2 - 1 && Math.abs(s.z - r.z) < r.depth / 2 - 1);
+  return onRoad && clearance(world, s.x, s.z) > 1.8;
+}
+
+/* ---------- 6. Mulai ---------- */
+async function start() {
+  const data = await loadData();
+  let THREE, renderer;
+  try { THREE = await import('three'); }
+  catch { throw new Error('Library 3D gagal dimuat dari CDN. Periksa koneksi internet lalu muat ulang.'); }
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
+  catch { throw new Error('Browser ini tidak bisa menjalankan WebGL. Aktifkan akselerasi hardware atau pakai browser lain.'); }
+
+  const { vehicle, world, settings } = data;
+  const applySize = () => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, settings.maxPixelRatio));
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  };
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#a9dcf2');
+  scene.fog = new THREE.Fog('#a9dcf2', 55, 120);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 300);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#6f8a5a', 2.0));
+  const sun = new THREE.DirectionalLight('#fff1d0', 1.5); sun.position.set(30, 50, 20); scene.add(sun);
+  document.body.prepend(renderer.domElement);
+  applySize(); addEventListener('resize', applySize);
+
+  createWorld(THREE, scene, world);
+  const scooter = createScooter(THREE, scene);
+  const marker = createMarker(THREE, scene);
+  const audio = createAudio(() => save.audio);
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, audio.unlock, true);
+  const soundButton = (redraw) => [`Suara: ${save.audio ? 'nyala' : 'mati'}`, () => {
+    save.audio = !save.audio; writeSave(save); audio.refresh(); redraw();
+  }];
+  // Paket kecil yang melayang dari satu tempat ke tempat lain saat diambil atau diserahkan.
+  const flying = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.55), new THREE.MeshLambertMaterial({ color: '#b98552' }));
+  flying.visible = false; scene.add(flying);
+  let flight = null;
+  const throwParcel = (from, to) => { flight = { from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), t: 0 }; };
+  const missions = [...data.missions].sort((x, y) => x.order - y.order);
+  const pickup = { ...world.depot.pickup, name: 'Depot', zoneRadius: settings.interactionDistance };
+  const parcelAtDepot = new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 1), new THREE.MeshLambertMaterial({ color: '#b98552' }));
+  parcelAtDepot.position.set(pickup.x, 0.5, pickup.z); scene.add(parcelAtDepot);
+  let save = loadSave(missions);
+  const rewardFor = (m, stars) => [0, m.rewards.oneStar, m.rewards.twoStars, m.rewards.threeStars][stars];
+  const unlocked = (m) => m.unlockedBy == null || save.stars[m.unlockedBy] > 0;
+  // Satu sumber status: MAIN_MENU, MISSION_SELECT, PAUSED, MISSION_BRIEF, PICKUP_PENDING, DELIVERY_ACTIVE, RESULT_SUCCESS, RESULT_FAILED
+  const game = { phase: 'MAIN_MENU', resumePhase: null, index: 0, elapsed: 0, result: null };
+  let toastTimer = 0;
+  const toast = (text) => { $('toast').textContent = text; $('toast').hidden = false; toastTimer = 2.5; };
+  const mission = () => missions[game.index];
+  const destination = () => world.deliveryPoints.find(p => p.id === mission().destinationId);
+  const goal = () => game.phase === 'DELIVERY_ACTIVE' || game.phase === 'RESULT_SUCCESS' ? destination() : pickup;
+  const driving = () => game.phase === 'PICKUP_PENDING' || game.phase === 'DELIVERY_ACTIVE';
+
+  function card(title, text, buttons, { layout = 'scrim', cards = [] } = {}) {
+    pressed.clear();
+    $('overlayTitle').textContent = title; $('overlayText').textContent = text;
+    $('cards').replaceChildren(...cards);
+    $('actions').replaceChildren(...buttons.map(([label, action], i) => {
+      const button = document.createElement('button');
+      button.textContent = label; button.onclick = action; if (i === 0 && layout !== 'board') button.className = 'primary';
+      return button;
+    }));
+    $('overlay').className = layout === 'home' ? 'home' : layout === 'board' ? 'scrim board' : 'scrim';
+    $('overlay').hidden = false;
+    ($('cards').querySelector('button.primary') || $('actions').firstElementChild)?.focus();
+  }
+  const closeCard = () => { $('overlay').hidden = true; document.activeElement?.blur(); };
+
+  function setPhase(phase) {
+    game.phase = phase;
+    const inMenu = phase === 'MAIN_MENU' || phase === 'MISSION_SELECT';
+    document.body.classList.toggle('menu', inMenu);
+    marker.show(!inMenu);
+    const carrying = phase === 'DELIVERY_ACTIVE';
+    scooter.parcel.visible = carrying;
+    parcelAtDepot.visible = phase !== 'DELIVERY_ACTIVE' && phase !== 'RESULT_SUCCESS' && phase !== 'RESULT_FAILED';
+    $('parcel').textContent = carrying ? 'Dibawa' : phase === 'RESULT_SUCCESS' ? 'Terkirim' : 'Belum diambil';
+    marker.place(goal()); $('targetName').textContent = goal().name;
+  }
+
+  function parkAtSpawn() {
+    safe = { x: world.spawn.x, z: world.spawn.z, heading: Math.PI }; safeTimer = 0;
+    reset(); camDist = 7.5; flight = null; flying.visible = false; game.elapsed = 0; game.result = null; $('toast').hidden = true;
+  }
+
+  function showMenu() {
+    parkAtSpawn(); setPhase('MAIN_MENU');
+    drawMenu();
+  }
+  function drawMenu() {
+    card('DELIVERY RUSH 3D', 'Antar paket keliling Sunny Town sebelum waktu habis.', [
+      ['Main', showBoard], ['Cara bermain', showHelp], soundButton(drawMenu), ['Reset progres', confirmReset]
+    ], { layout: 'home' });
+  }
+
+  function showHelp() {
+    card('Cara bermain', '1. Pilih misi, lalu dekati paket di depot dan tekan E. Timer mulai berjalan.\n2. Ikuti cincin oranye dan panah arah menuju tujuan.\n3. Pelankan di dalam cincin, lalu tekan E untuk menyerahkan paket.\n\nW / ↑ gas · S / ↓ rem dan mundur · A D / ← → belok\nR ke posisi aman · Esc pause\n\nMakin cepat sampai, makin banyak bintang dan koin.', [['Kembali', showMenu]], { layout: 'home' });
+  }
+
+  function confirmReset() {
+    card('Hapus semua progres?', 'Bintang, koin, dan misi yang sudah terbuka akan hilang.', [
+      ['Batal', showMenu],
+      ['Ya, hapus', () => { save = { ...freshSave(), audio: save.audio }; writeSave(save); showMenu(); }]
+    ], { layout: 'home' });
+  }
+
+  function showBoard() {
+    parkAtSpawn(); setPhase('MISSION_SELECT');
+    // Sorot misi pertama yang terbuka tapi belum selesai.
+    const suggested = missions.find(m => unlocked(m) && !save.stars[m.id]) || missions[0];
+    const cards = missions.map((m, i) => {
+      const open = unlocked(m), stars = save.stars[m.id] || 0;
+      const el = document.createElement('article'); el.className = 'mission' + (open ? '' : ' locked');
+      const add = (tag, text) => { const child = document.createElement(tag); child.textContent = text; el.append(child); return child; };
+      add('small', !open ? '🔒 Terkunci' : stars ? '✓ Selesai' : '● Tersedia');
+      add('h2', `${i + 1}. ${m.title}`);
+      add('p', m.description);
+      add('small', `3 bintang: ${m.parTimeSeconds} dtk · batas ${m.timeLimitSeconds} dtk`);
+      add('div', `Terbaik: ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`);
+      const button = add('button', open ? 'Mulai misi' : 'Terkunci');
+      button.disabled = !open; button.onclick = () => openMission(i);
+      if (m === suggested) button.className = 'primary';
+      return el;
+    });
+    card('Papan misi', `Total koin: ${save.coins}. Selesaikan misi untuk membuka misi berikutnya.`, [['Menu utama', showMenu]], { layout: 'board', cards });
+  }
+
+  function pause() {
+    if (!driving()) return;
+    game.resumePhase = game.phase; game.phase = 'PAUSED';
+    drawPause();
+  }
+  function drawPause() {
+    card('Pause', `Misi ${game.index + 1}: ${mission().title}`, [
+      ['Lanjutkan', resume], ['Ulangi misi', () => openMission(game.index)], ['Papan misi', showBoard], soundButton(drawPause)
+    ]);
+  }
+  function resume() {
+    if (game.phase !== 'PAUSED') return;
+    closeCard(); pressed.clear(); game.phase = game.resumePhase;
+  }
+
+  function openMission(i) {
+    if (!unlocked(missions[i])) return;
+    game.index = i; parkAtSpawn(); setPhase('MISSION_BRIEF');
+    const m = mission();
+    $('brandSub').textContent = `Misi ${i + 1}: ${m.title}`;
+    card(`Misi ${i + 1}: ${m.title}`, `${m.description}\nBatas waktu ${m.timeLimitSeconds} detik. Selesai dalam ${m.parTimeSeconds} detik untuk 3 bintang.\nAmbil paket di depot dengan E. Timer mulai setelah paket diambil.`,
+      [['Mulai', () => { closeCard(); setPhase('PICKUP_PENDING'); }], ['Papan misi', showBoard]]);
+  }
+
+  function finish(success) {
+    state.speed = 0;
+    const m = mission(), time = game.elapsed;
+    const stars = !success ? 0 : time <= m.parTimeSeconds ? 3 : time <= m.parTimeSeconds * 1.3 ? 2 : 1;
+    let earned = 0, stored = true;
+    if (success) {
+      // Koin hanya dibayar sebesar selisih dari hadiah terbaik, agar tidak bisa dikumpulkan berulang.
+      const best = save.stars[m.id] || 0;
+      earned = Math.max(0, rewardFor(m, stars) - rewardFor(m, best));
+      save.stars[m.id] = Math.max(best, stars); save.coins += earned;
+      stored = writeSave(save);
+    }
+    game.result = { stars, time, earned };
+    if (success) {
+      const to = destination(), home = world.buildings.find(b => b.id === to.buildingId);
+      audio.success();
+      throwParcel([state.x, 1.4, state.z], [(to.x + home.x) / 2, 0.4, (to.z + home.z) / 2]);
+    } else audio.fail();
+    setPhase(success ? 'RESULT_SUCCESS' : 'RESULT_FAILED');
+    $('prompt').hidden = true; $('toast').hidden = true;
+    const retry = ['Ulangi', () => openMission(game.index)], board = ['Papan misi', showBoard];
+    if (success) {
+      const buttons = [retry, board];
+      if (game.index + 1 < missions.length && unlocked(missions[game.index + 1])) buttons.unshift(['Misi berikutnya', () => openMission(game.index + 1)]);
+      card('Paket terkirim!', `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}  (${stars} dari 3 bintang)\nWaktu ${time.toFixed(1)} detik\nKoin +${earned} · total ${save.coins}` + (stored ? '' : '\nProgres tidak bisa disimpan di browser ini.'), buttons);
+    } else card('Waktu habis', `Paket belum sampai di ${destination().name}. Coba lagi, tidak ada penalti.`, [retry, board]);
+  }
+
+  // Aksi yang bisa dilakukan sekarang (dipakai untuk prompt dan tombol E).
+  function available() {
+    if (!driving()) return null;
+    const point = goal(), distance = Math.hypot(point.x - state.x, point.z - state.z);
+    if (distance > point.zoneRadius) return null;
+    if (game.phase === 'PICKUP_PENDING') return { text: 'Tekan E untuk ambil paket', run: () => { setPhase('DELIVERY_ACTIVE'); audio.pickup(); throwParcel([pickup.x, 0.6, pickup.z], [state.x, 1.4, state.z]); toast(`Antar ke ${destination().name}!`); } };
+    if (Math.abs(state.speed) > settings.deliveryMaxSpeed) return { text: 'Pelankan untuk menyerahkan paket' };
+    return { text: 'Tekan E untuk serahkan paket', run: () => finish(true) };
+  }
+
+  // Panah di tepi layar ketika tujuan di luar pandangan.
+  const projected = new THREE.Vector3();
+  function updateArrow(point) {
+    camera.updateMatrixWorld();
+    projected.set(point.x, 2, point.z).applyMatrix4(camera.matrixWorldInverse);
+    const behind = projected.z > 0;
+    projected.applyMatrix4(camera.projectionMatrix);
+    const onScreen = !behind && Math.abs(projected.x) < 0.92 && Math.abs(projected.y) < 0.9;
+    $('arrow').toggleAttribute('hidden', onScreen);
+    if (onScreen) return;
+    let dx = projected.x * (behind ? -1 : 1), dy = projected.y * (behind ? -1 : 1);
+    if (behind) dy = Math.min(dy, -Math.abs(dx) * 0.3 - 0.1); // di belakang: arahkan ke bawah/samping
+    const halfW = innerWidth / 2 - 60, halfH = innerHeight / 2 - 130;
+    const px = dx * innerWidth / 2, py = dy * innerHeight / 2;
+    const k = Math.min(halfW / (Math.abs(px) || 1), halfH / (Math.abs(py) || 1));
+    $('arrow').style.left = innerWidth / 2 + px * k + 'px';
+    $('arrow').style.top = innerHeight / 2 - py * k + 'px';
+    $('arrow').style.transform = `rotate(${Math.atan2(-py, px)}rad)`;
+  }
+
+  const state = {};
+  let camHeading, camDist = 7.5, safe = { x: world.spawn.x, z: world.spawn.z, heading: Math.PI }, safeTimer = 0;
+  const reset = () => {
+    Object.assign(state, safe, { speed: 0, steer: 0, bump: 0 });
+    camHeading = state.heading;
+  };
+  reset();
+
+  function step(dt) {
+    if (!driving()) return;
+    const bumpBefore = state.bump;
+    updateVehicle(state, vehicle, world, dt);
+    if (state.bump > bumpBefore) audio.crash(state.bump);
+    safeTimer += dt;
+    if (safeTimer >= 0.5 && isSafe(state, world)) { safe = { x: state.x, z: state.z, heading: state.heading }; safeTimer = 0; }
+    if (game.phase === 'DELIVERY_ACTIVE' && (game.elapsed += dt) >= mission().timeLimitSeconds) finish(false);
+  }
+
+  // Seberapa jauh kamera boleh mundur sebelum masuk ke dalam bangunan.
+  function freeDistance(fx, fz) {
+    for (let d = 1; d <= 7.5; d += 0.25) {
+      const x = state.x - fx * d, z = state.z - fz * d;
+      if (solids(world).some(b => Math.abs(x - b.x) < b.width / 2 + 0.7 && Math.abs(z - b.z) < b.depth / 2 + 0.7)) return Math.max(1.5, d - 0.5);
+    }
+    return 7.5;
+  }
+
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Escape' && !e.repeat) {
+      if (game.phase === 'PAUSED') resume();
+      else if (driving()) pause();
+      else if (game.phase === 'MISSION_SELECT' || game.phase === 'MAIN_MENU') showMenu();
+    }
+    if (BINDINGS[e.code] && driving()) { pressed.add(e.code); e.preventDefault(); }
+    if (e.code === 'KeyR' && !e.repeat && driving()) reset();
+    if (e.code === 'KeyE' && !e.repeat) available()?.run?.();
+    if (e.code === 'KeyF' && !e.repeat) $('fps').hidden = !$('fps').hidden;
+  });
+  addEventListener('keyup', (e) => pressed.delete(e.code));
+  addEventListener('blur', () => { pressed.clear(); pause(); }); // pindah tab/jendela otomatis pause
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+  const STEP = 1 / 60;
+  let last = performance.now(), acc = 0, frames = 0, fpsTime = 0, wheelAngle = 0;
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    for (acc += dt; acc >= STEP; acc -= STEP) step(STEP);
+
+    scooter.root.position.set(state.x, 0, state.z);
+    scooter.root.rotation.y = state.heading;
+    const lean = -state.steer * Math.sign(state.speed) * Math.min(Math.abs(state.speed) / vehicle.maxSpeed, 1) * 0.28;
+    scooter.body.rotation.z += (lean - scooter.body.rotation.z) * (1 - Math.exp(-10 * dt));
+    wheelAngle += state.speed * dt / 0.34;
+    scooter.wheels.forEach(w => w.rotation.x = wheelAngle);
+
+    // Kamera: hanya arahnya yang diperhalus, jarak tetap, sehingga tidak goyang.
+    const diff = Math.atan2(Math.sin(state.heading - camHeading), Math.cos(state.heading - camHeading));
+    camHeading += diff * (1 - Math.exp(-5 * dt));
+    const fx = Math.sin(camHeading), fz = Math.cos(camHeading);
+    const free = freeDistance(fx, fz);
+    // Mendekat seketika saat terhalang, menjauh lagi secara halus.
+    camDist = free < camDist ? free : camDist + (free - camDist) * (1 - Math.exp(-4 * dt));
+    // Benturan keras memberi guncangan singkat.
+    const shake = state.bump * Math.sin(now / 18) * 0.18;
+    state.bump = Math.max(0, state.bump - dt * 4);
+    camera.position.set(state.x - fx * camDist + shake, 4.4 + (7.5 - camDist) * 0.3, state.z - fz * camDist);
+    const ahead = 4 - (7.5 - camDist) * 0.8; // saat kamera mendekat, scooter tetap utuh di layar
+    camera.lookAt(state.x + fx * ahead, 1.1, state.z + fz * ahead);
+    if (document.body.classList.contains('menu')) { // latar menu: kamera berayun pelan di depan scooter
+      const sway = Math.sin(now / 4000) * 0.8;
+      camera.position.set(state.x - 3.6 + sway, 2.7, state.z + 5.6);
+      camera.lookAt(state.x - 2.4, 1.4, state.z - 6);
+    }
+
+    const point = goal();
+    const distance = Math.hypot(point.x - state.x, point.z - state.z);
+    marker.animate(now, distance);
+    updateArrow(point);
+    $('distance').textContent = Math.round(distance) + ' m';
+    const left = Math.max(0, mission().timeLimitSeconds - game.elapsed);
+    $('timer').textContent = Math.ceil(left) + ' dtk';
+    $('timer').className = left <= 10 ? 'low' : '';
+    const action = available();
+    $('prompt').hidden = !action;
+    if (action) $('prompt').textContent = action.text;
+    if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true;
+
+    audio.engine(driving(), Math.min(Math.abs(state.speed) / vehicle.maxSpeed, 1));
+    if (flight) {
+      flight.t = Math.min(flight.t + dt / 0.45, 1);
+      if (game.phase === 'DELIVERY_ACTIVE') flight.to.set(state.x, 1.4, state.z); // ikuti scooter yang sudah bergerak
+      flying.position.lerpVectors(flight.from, flight.to, flight.t);
+      flying.position.y += Math.sin(flight.t * Math.PI) * 2.2;
+      flying.rotation.y = flight.t * Math.PI * 2;
+      flying.visible = flight.t < 1;
+      // Kotak di scooter baru muncul setelah paket "mendarat".
+      scooter.parcel.visible = game.phase === 'DELIVERY_ACTIVE' && flight.t === 1;
+      if (flight.t === 1) flight = null;
+    }
+    renderer.render(scene, camera);
+
+    $('speedValue').textContent = Math.round(Math.abs(state.speed) * 3.6);
+    frames++; fpsTime += dt;
+    if (fpsTime >= 0.5) { $('fps').textContent = Math.round(frames / fpsTime) + ' FPS'; frames = 0; fpsTime = 0; }
+    requestAnimationFrame(frame);
+  }
+
+  showMenu();
+  window.deliveryRush = { state, data, step, reset, game, audio, openMission, showMenu, showBoard, save: () => save, pressed, clearance: (x, z) => clearance(world, x, z) }; // untuk pengujian
+  requestAnimationFrame(frame);
+}
+
+start().catch((error) => { console.error(error); showError('Game tidak bisa dimulai', error.message); });
+</script>
+</body>
+</html>
+
+</body></html>
